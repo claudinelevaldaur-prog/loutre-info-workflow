@@ -1,23 +1,13 @@
 """Loutre-info: daily newsletter workflow.
 
 The recipient is never hard-coded: it comes from the workflow input
-(passed by the schedule) or the LOUTRE_INFO_RECIPIENT environment variable.
+(passed by the schedule).
 """
 
 import json
-import os
-import random
-import re
-import xml.etree.ElementTree as ET
-from datetime import timedelta
-from urllib.parse import quote_plus
-
-import httpx
 
 import mistralai.workflows as workflows
 from mistralai.workflows import Depends
-from mistralai.workflows.client import get_mistral_client
-from mistralai.workflows.core.auth import RunAs
 from mistralai.workflows.plugins.mistralai.connectors import ConnectorClient, connector
 
 gmail_connector = connector("gmail")
@@ -31,7 +21,7 @@ NEWS_QUERIES = {
 JOKE_URL = "https://blague-humour.com/blague-courtes-droles/"
 
 
-@workflows.activity(name="collect-history", start_to_close_timeout=timedelta(seconds=60))
+@workflows.activity(name="collect-history", start_to_close_timeout=__import__("datetime").timedelta(seconds=60))
 async def collect_history(gmail_client: ConnectorClient = Depends(gmail_connector)) -> str:
     """Read subjects of previously sent Loutre-info emails to avoid duplicates."""
     try:
@@ -44,9 +34,16 @@ async def collect_history(gmail_client: ConnectorClient = Depends(gmail_connecto
         return json.dumps({"error": str(exc)})
 
 
-@workflows.activity(name="fetch-feeds", start_to_close_timeout=timedelta(seconds=120))
+@workflows.activity(name="fetch-feeds", start_to_close_timeout=__import__("datetime").timedelta(seconds=120))
 async def fetch_feeds() -> str:
     """Fetch Google News RSS for the three news topics plus a jokes page."""
+    import random
+    import re
+    import xml.etree.ElementTree as ET
+    from urllib.parse import quote_plus
+
+    import httpx
+
     async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
         feeds = {}
         for key, query in NEWS_QUERIES.items():
@@ -97,9 +94,14 @@ async def fetch_feeds() -> str:
     return json.dumps({"feeds": feeds, "blagues": jokes[:20], "source_blagues": JOKE_URL}, ensure_ascii=False)
 
 
-@workflows.activity(name="compose-edition", start_to_close_timeout=timedelta(seconds=180))
+@workflows.activity(name="compose-edition", start_to_close_timeout=__import__("datetime").timedelta(seconds=180))
 async def compose_edition(raw: str, history: str) -> str:
     """Let a Mistral model pick the four items and write the edition as JSON."""
+    import re
+
+    from mistralai.workflows.client import get_mistral_client
+    from mistralai.workflows.core.auth import RunAs
+
     client = get_mistral_client(run_as=RunAs.DEPLOYMENT)
     prompt = f"""Tu prépares l'édition du jour de la newsletter quotidienne « Loutre-info » pour Claudine, formatrice et coach française.
 
@@ -146,10 +148,10 @@ def _section(title: str, emoji: str, item: dict) -> str:
     )
 
 
-@workflows.activity(name="send-edition", start_to_close_timeout=timedelta(seconds=60))
+@workflows.activity(name="send-edition", start_to_close_timeout=__import__("datetime").timedelta(seconds=60))
 async def send_edition(edition_json: str, recipient: str, gmail_client: ConnectorClient = Depends(gmail_connector)) -> dict:
     if not recipient:
-        raise RuntimeError("Destinataire manquant: passer 'recipient' dans l'entree du workflow ou definir LOUTRE_INFO_RECIPIENT.")
+        raise RuntimeError("Destinataire manquant: passer 'recipient' dans l'entree du workflow.")
     data = json.loads(edition_json)
     subject = data.get("subject", "Loutre-info du jour")
     html = (
@@ -194,7 +196,7 @@ async def send_edition(edition_json: str, recipient: str, gmail_client: Connecto
 @workflows.workflow.define(name="loutre-info-daily")
 class LoutreInfoDaily:
     @workflows.workflow.entrypoint
-    async def run(self, recipient: str = os.environ.get("LOUTRE_INFO_RECIPIENT", "")) -> dict:
+    async def run(self, recipient: str = "") -> dict:
         history = await collect_history()
         raw = await fetch_feeds()
         edition = await compose_edition(raw=raw, history=history)
