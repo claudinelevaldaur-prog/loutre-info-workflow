@@ -3,8 +3,8 @@
 import json
 
 import mistralai.workflows as workflows
-from mistralai.workflows import Depends, uses_connectors
-from mistralai.workflows.plugins.mistralai.connectors import ConnectorClient, connector
+from mistralai.workflows import Depends
+from mistralai.workflows.plugins.mistralai.connectors import ConnectorClient, connector, uses_connectors
 
 gmail_connector = connector("gmail")
 
@@ -189,8 +189,8 @@ async def send_edition(edition_json: str, recipient: str, gmail_client: Connecto
     raise RuntimeError(f"Impossible d'envoyer l'email via le connecteur Gmail: {last_error}")
 
 
-@uses_connectors(gmail_connector)
 @workflows.workflow.define(name="loutre-info-daily")
+@uses_connectors(gmail_connector)
 class LoutreInfoDaily:
     @workflows.workflow.entrypoint
     async def run(self, recipient: str = "") -> dict:
