@@ -1,13 +1,9 @@
-"""Loutre-info: daily newsletter workflow.
-
-The recipient is never hard-coded: it comes from the workflow input
-(passed by the schedule).
-"""
+"""Loutre-info: daily newsletter workflow."""
 
 import json
 
 import mistralai.workflows as workflows
-from mistralai.workflows import Depends
+from mistralai.workflows import Depends, uses_connectors
 from mistralai.workflows.plugins.mistralai.connectors import ConnectorClient, connector
 
 gmail_connector = connector("gmail")
@@ -193,6 +189,7 @@ async def send_edition(edition_json: str, recipient: str, gmail_client: Connecto
     raise RuntimeError(f"Impossible d'envoyer l'email via le connecteur Gmail: {last_error}")
 
 
+@uses_connectors(gmail_connector)
 @workflows.workflow.define(name="loutre-info-daily")
 class LoutreInfoDaily:
     @workflows.workflow.entrypoint
